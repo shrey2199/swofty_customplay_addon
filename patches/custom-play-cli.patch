@@ -27,17 +27,13 @@ index 12ab587c1..38106270a 100644
          session,
          depot: depots.as_ref().map_or(&() as &dyn DepotHashes, |d| d),
 diff --git a/apps/cli/src/commands/cli.rs b/apps/cli/src/commands/cli.rs
-index 04a2b0f1f..b9225f6c6 100644
+index 0000000..0000000 100644
 --- a/apps/cli/src/commands/cli.rs
 +++ b/apps/cli/src/commands/cli.rs
-@@ -11,7 +11,7 @@ use crate::commands::{
+@@ -11,3 +11,3 @@
  #[derive(Parser)]
- #[command(
-     name = "swofty",
--    version,
-+    version = swofty_core::DISPLAY_VERSION,
-     about = "Swofty Launcher for F1 25: addons, mods and tracks"
- )]
+-#[command(name = "swofty", version, about = "Swofty Launcher: addons, mods and tracks")]
++#[command(name = "swofty", version = swofty_core::DISPLAY_VERSION, about = "Swofty Launcher: addons, mods and tracks")]
  pub(crate) struct Cli {
 diff --git a/apps/cli/src/commands/run/launch.rs b/apps/cli/src/commands/run/launch.rs
 index 9d550decb..bfda598af 100644
@@ -99,22 +95,18 @@ diff --git a/apps/cli/src/commands/run/mod.rs b/apps/cli/src/commands/run/mod.rs
 index 01bb25ac1..add68b43f 100644
 --- a/apps/cli/src/commands/run/mod.rs
 +++ b/apps/cli/src/commands/run/mod.rs
-@@ -11,11 +11,14 @@ use std::path::PathBuf;
- use std::process::ExitCode;
- 
+@@ -15,3 +15,3 @@
  use crate::commands::{Execute, Invocation};
 -use anyhow::Result;
 +use anyhow::{Result, bail};
  use clap::Args;
- use swofty_core::session::DEFAULT_WINEDEBUG;
+@@ -24,3 +24,6 @@ use swofty_core::store::Store;
  use swofty_core::store::Store;
  
 +#[cfg(all(test, windows))]
 +mod custom_tests;
 +
  impl Execute for RunArgs {
-     fn execute(self, invocation: &Invocation) -> Result<ExitCode> {
-         run(&invocation.store, &invocation.profile, self)
 @@ -32,7 +35,7 @@ pub struct RunArgs {
      restart: bool,
      #[arg(
@@ -235,8 +227,12 @@ index db9ce1be1..c0133ab0f 100644
      let proton = cmd.proton.map(PathBuf::from).or_else(|| {
          let tools = std::env::var("STEAM_COMPAT_TOOL_PATHS").ok()?;
          Some(PathBuf::from(tools.split(':').next()?).join("proton"))
-@@ -81,15 +83,15 @@ pub(crate) fn play(
-     let usage = swofty_core::online::server::usage::Session::start(&store.root, game);
+@@ -81,19 +83,19 @@ pub(crate) fn play(
+     let usage = swofty_core::online::server::usage::Session::start(
+         &store.root,
+         swofty_core::game::GameId::F1_25,
+         game,
+     );
      let laps = crate::commands::laps::begin(store, config, profile, g);
      let mut watch = LoaderWatch::new(store, g, &session, launched, placed_loader);
      session_env::remove_leftover(game);
