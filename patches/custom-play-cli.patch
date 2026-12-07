@@ -2,10 +2,9 @@ diff --git a/apps/cli/src/commands/build/install.rs b/apps/cli/src/commands/buil
 index 12ab587c1..38106270a 100644
 --- a/apps/cli/src/commands/build/install.rs
 +++ b/apps/cli/src/commands/build/install.rs
-@@ -139,14 +139,21 @@ fn install_checked(
-     out: &dyn Fn(&str),
+@@ -148,9 +148,12 @@ fn install_checked(
      progress: &dyn Fn(usize, usize),
- ) -> Result<()> {
+ ) -> Result<String> {
 -    crate::commands::setup::gate(store)?;
 +    let custom = session && crate::commands::run::custom_loader(store, &g.dir)?.is_some();
 +    if !custom {
@@ -16,6 +15,17 @@ index 12ab587c1..38106270a 100644
      // A session's wrapper checked the copy before it got here.
      if !session {
          check_entitled(store, g)?;
+     }
+@@ -175,5 +178,5 @@ fn install_checked(
+         if retained.profile == profile
+             && let Ok(Some(built)) = cached_profile(store, profile, g, integrity, &plugins)
+             && built.reused
+-            && check_stock(store, g, out).is_ok()
++            && (custom || check_stock(store, g, out).is_ok())
+             && inst.resume_install(&built.plan, &built.buildhash)?
+@@ -189,7 +192,11 @@ fn install_checked(
+         }
+         stock::Report::clear(&store.root).ok();
      }
 -    let depots = swofty_core::diagnostics::phases::time("play.stock_check", || check_stock(store, g, out))?;
 +    let depots = if custom {
@@ -163,10 +173,8 @@ diff --git a/apps/cli/src/commands/run/wrapper/mod.rs b/apps/cli/src/commands/ru
 index 55dc2f9d0..340a5fdd9 100644
 --- a/apps/cli/src/commands/run/wrapper/mod.rs
 +++ b/apps/cli/src/commands/run/wrapper/mod.rs
-@@ -34,9 +34,12 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
-     }
+@@ -35,5 +35,8 @@ pub(crate) fn run(
      let lock = crate::session_lock::lock(store, &info)?;
-     crate::session_lock::stale(store, &lock, g, Scope::All, &info)?;
 -    crate::commands::offline::gate(store, false)?;
 -    swofty_core::game_folder::entitlement::check_store_start(&g.dir, args.via_ea)?;
 -    crate::commands::build::check_entitled(store, g)?;
@@ -177,8 +185,6 @@ index 55dc2f9d0..340a5fdd9 100644
 +        crate::commands::build::check_entitled(store, g)?;
 +    }
      let version = swofty_core::game_folder::exe_version::read(&g.dir.join(GAME_EXE));
-     if let Some(d) = swofty_core::diagnostics::known_problems::outdated_exe(version.as_deref()) {
-         say("warning", &format!("{}: {}", d.title, d.text()));
 @@ -134,7 +137,7 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
      );
      become_subreaper();
@@ -227,11 +233,12 @@ index db9ce1be1..c0133ab0f 100644
      let proton = cmd.proton.map(PathBuf::from).or_else(|| {
          let tools = std::env::var("STEAM_COMPAT_TOOL_PATHS").ok()?;
          Some(PathBuf::from(tools.split(':').next()?).join("proton"))
-@@ -81,19 +83,19 @@ pub(crate) fn play(
+@@ -81,20 +83,20 @@ pub(crate) fn play(
      let usage = swofty_core::online::server::usage::Session::start(
          &store.root,
          swofty_core::game::GameId::F1_25,
          game,
+         installed.map(|_| profile),
      );
      let laps = crate::commands::laps::begin(store, config, profile, g);
      let mut watch = LoaderWatch::new(store, g, &session, launched, placed_loader);
@@ -390,20 +397,23 @@ diff --git a/packages/core/src/session/mod.rs b/packages/core/src/session/mod.rs
 index 54e65c0e8..c2a51b42d 100644
 --- a/packages/core/src/session/mod.rs
 +++ b/packages/core/src/session/mod.rs
-@@ -335,6 +335,9 @@ pub fn game_args(steam_args: &[String], mode: LaunchMode) -> Vec<String> {
+@@ -360,8 +360,11 @@ pub struct LaunchConfig {
  
  #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
  pub struct LaunchConfig {
+     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+     pub keep_mods_applied: bool,
 +    /// Opt-in loader file, keyed by the game folder it applies to.
 +    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
 +    pub custom_batches: BTreeMap<PathBuf, PathBuf>,
      #[serde(default, skip_serializing_if = "Option::is_none")]
      pub cpu_affinity: Option<String>,
      #[serde(default)]
-@@ -358,6 +361,7 @@ pub struct LaunchConfig {
+@@ -360,7 +360,8 @@ impl Default for LaunchConfig {
  impl Default for LaunchConfig {
      fn default() -> Self {
          Self {
+             keep_mods_applied: false,
 +            custom_batches: BTreeMap::new(),
              cpu_affinity: None,
              env: BTreeMap::new(),
