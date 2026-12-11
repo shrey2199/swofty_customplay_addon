@@ -46,18 +46,18 @@ index 0000000..0000000 100644
 +#[command(name = "swofty", version = swofty_core::DISPLAY_VERSION, about = "Swofty Launcher: addons, mods and tracks")]
  pub(crate) struct Cli {
 diff --git a/apps/cli/src/commands/run/launch.rs b/apps/cli/src/commands/run/launch.rs
-index 9d550decb..bfda598af 100644
+index 4fefdbf..ebee0ee 100644
 --- a/apps/cli/src/commands/run/launch.rs
 +++ b/apps/cli/src/commands/run/launch.rs
-@@ -26,6 +26,7 @@ use crate::time::now_secs;
- pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Result<ExitCode> {
-     crate::commands::build::supported(g)?;
+@@ -38,6 +38,7 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
+         }
+     }
      let game = g.dir.clone();
 +    let custom = crate::commands::run::custom_loader(store, &game)?;
      let running = game_processes();
      if let Some(first) = running.first() {
          if !args.restart {
-@@ -57,9 +58,11 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
+@@ -80,9 +81,11 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
      }
      // Modded sessions run without EA AntiCheat: the terms are accepted once,
      // and declining means the game is not launched.
@@ -72,35 +72,26 @@ index 9d550decb..bfda598af 100644
      }
      if let Some(state) = swofty_core::platform::steam::find_game()
          .filter(|i| swofty_core::game_folder::copies::same_dir(&i.dir, &game))
-@@ -67,17 +70,19 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
-     {
+@@ -91,7 +94,7 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
          bail!("Steam is {state} F1 25; wait for it to finish, then press Play again");
      }
--    let source = Source::detect(&game);
+     let source = Source::detect(&game);
 -    if crate::stores::ea::store_start(source) == crate::stores::ea::StoreStart::EaApp {
--        crate::stores::ea::check_recorded(&game)?;
--        let stock = swofty_core::build_support::blocked(&game.join(GAME_EXE)).is_some();
--        let vanilla = store.profile(profile).is_ok_and(|p| p.is_vanilla());
--        crate::stores::ea::check_elevation(store, &game, !stock && !vanilla)?;
--        if args.apply && !stock {
--            crate::stores::ea::dll_setting(store, g, args.no_start_store)?;
-+    if custom.is_none() {
-+        let source = Source::detect(&game);
-+        if crate::stores::ea::store_start(source) == crate::stores::ea::StoreStart::EaApp {
-+            crate::stores::ea::check_recorded(&game)?;
-+            let stock = swofty_core::build_support::blocked(&game.join(GAME_EXE)).is_some();
-+            let vanilla = store.profile(profile).is_ok_and(|p| p.is_vanilla());
-+            crate::stores::ea::check_elevation(store, &game, !stock && !vanilla)?;
-+            if args.apply && !stock {
-+                crate::stores::ea::dll_setting(store, g, args.no_start_store)?;
-+            }
++    if custom.is_none() && crate::stores::ea::store_start(source) == crate::stores::ea::StoreStart::EaApp {
+         crate::stores::ea::check_recorded(&game)?;
+         let stock = swofty_core::build_support::blocked(&game.join(GAME_EXE)).is_some();
+         let vanilla = store.profile(profile).is_ok_and(|p| p.is_vanilla());
+@@ -100,7 +103,9 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
+             crate::stores::ea::dll_setting(store, g, args.no_start_store)?;
          }
-+        crate::stores::client::ensure_client(store, source, &game, args.no_start_store)?;
      }
 -    crate::stores::client::ensure_client(store, source, &game, args.no_start_store)?;
-     let id = format!("{:x}{:x}", std::process::id(), (now_secs() * 1e6) as u64);
-     let request = LaunchRequest {
-         id: id.clone(),
++    if custom.is_none() {
++        crate::stores::client::ensure_client(store, source, &game, args.no_start_store)?;
++    }
+     let id = args
+         .tool_job
+         .clone()
 diff --git a/apps/cli/src/commands/run/mod.rs b/apps/cli/src/commands/run/mod.rs
 index 01bb25ac1..add68b43f 100644
 --- a/apps/cli/src/commands/run/mod.rs
