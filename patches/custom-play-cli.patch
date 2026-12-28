@@ -161,10 +161,12 @@ index 01bb25ac1..add68b43f 100644
      let wrapped = !args.steam_command.is_empty();
      let explicit = args
 diff --git a/apps/cli/src/commands/run/wrapper/mod.rs b/apps/cli/src/commands/run/wrapper/mod.rs
-index 55dc2f9d0..340a5fdd9 100644
+index fb70086..f69fe9d 100644
 --- a/apps/cli/src/commands/run/wrapper/mod.rs
 +++ b/apps/cli/src/commands/run/wrapper/mod.rs
-@@ -35,5 +35,8 @@ pub(crate) fn run(
+@@ -56,9 +56,12 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
+         ));
+     }
      let lock = crate::session_lock::lock(store, &info)?;
 -    crate::commands::offline::gate(store, false)?;
 -    swofty_core::game_folder::entitlement::check_store_start(&g.dir, args.via_ea)?;
@@ -176,16 +178,21 @@ index 55dc2f9d0..340a5fdd9 100644
 +        crate::commands::build::check_entitled(store, g)?;
 +    }
      let version = swofty_core::game_folder::exe_version::read(&g.dir.join(GAME_EXE));
-@@ -134,7 +137,7 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
+     if let Some(d) = swofty_core::diagnostics::known_problems::outdated_exe(version.as_deref()) {
+         say("warning", &format!("{}: {}", d.title, d.text()));
+@@ -217,9 +220,9 @@ pub(crate) fn run(store: &Store, profile: &str, args: &RunArgs, g: &Game) -> Res
      );
      become_subreaper();
      let vanilla = store.profile(&profile).is_ok_and(|p| p.is_vanilla());
 -    if crate::stores::ea::stages_offline(args.via_ea, vanilla) {
 +    if custom.is_none() && crate::stores::ea::stages_offline(args.via_ea, vanilla) {
          stage_offline(store, &game)?;
-     } else {
+-    } else {
++    } else if custom.is_none() {
+         let how = crate::stores::ea::check_as_installed(store, &game)?;
          say(
-@@ -281,6 +284,10 @@ pub(super) fn rolled_back(offline_left: bool) -> &'static str {
+             "info",
+@@ -428,6 +431,10 @@ pub(super) fn rolled_back(offline_left: bool) -> &'static str {
  
  impl Drop for Session<'_> {
      fn drop(&mut self) {
@@ -197,7 +204,7 @@ index 55dc2f9d0..340a5fdd9 100644
              Ok(Some(notes)) => {
                  for note in notes {
 diff --git a/apps/cli/src/commands/run/wrapper/play/mod.rs b/apps/cli/src/commands/run/wrapper/play/mod.rs
-index db9ce1be1..c0133ab0f 100644
+index f10c1f1..9cdc2e8 100644
 --- a/apps/cli/src/commands/run/wrapper/play/mod.rs
 +++ b/apps/cli/src/commands/run/wrapper/play/mod.rs
 @@ -1,5 +1,6 @@
@@ -216,7 +223,7 @@ index db9ce1be1..c0133ab0f 100644
  use swofty_core::GAME_EXE;
  use swofty_core::install::Game;
  use swofty_core::platform::process::{descends_from, game_processes, stop_process};
-@@ -57,6 +58,7 @@ pub(crate) fn play(
+@@ -59,6 +60,7 @@ pub(crate) fn play(
          LaunchMode::of(cmd.game_args())
      };
      let extra = game_args(cmd.game_args(), mode);
@@ -224,20 +231,7 @@ index db9ce1be1..c0133ab0f 100644
      let proton = cmd.proton.map(PathBuf::from).or_else(|| {
          let tools = std::env::var("STEAM_COMPAT_TOOL_PATHS").ok()?;
          Some(PathBuf::from(tools.split(':').next()?).join("proton"))
-@@ -81,20 +83,20 @@ pub(crate) fn play(
-     let usage = swofty_core::online::server::usage::Session::start(
-         &store.root,
-         swofty_core::game::GameId::F1_25,
-         game,
-         installed.map(|_| profile),
-     );
-     let laps = crate::commands::laps::begin(store, config, profile, g);
-     let mut watch = LoaderWatch::new(store, g, &session, launched, placed_loader);
-     session_env::remove_leftover(game);
-     let _session_env = match args.via_ea {
-         true => SessionEnv::write(
-             game,
-             &session_env::Contents::new(&request.id, unix_secs(), &command.env, &config.launch.env),
+@@ -96,7 +98,7 @@ pub(crate) fn play(
          ),
          false => None,
      };
@@ -246,7 +240,7 @@ index db9ce1be1..c0133ab0f 100644
          true => Some(crate::stores::ea::start(
              store,
              game,
-@@ -95,16 +97,26 @@ pub(crate) fn play(
+@@ -111,16 +113,26 @@ pub(crate) fn play(
          watch.restart();
      }
      let via_ea = ea.is_some();
@@ -282,7 +276,7 @@ index db9ce1be1..c0133ab0f 100644
 +            }
          }
      };
-     watch.ended();
+     let exited = now_secs();
 diff --git a/apps/cli/src/commands/run/wrapper/play/mod.rs b/apps/cli/src/commands/run/wrapper/play/mod.rs
 index 0000000..0000000 100644
 --- a/apps/cli/src/commands/run/wrapper/play/mod.rs
